@@ -15,13 +15,10 @@ Steps:
      (Node 20.19+ chahiye: node -v. Purana Node ho to: npm install mongoose@8)
   2) MongoDB local chalao (neeche dekho)
   3) npm run dev
-  4) Browser: http://localhost:3000/api/health  -> "ok": true dikhna chahiye
-
 MongoDB local chalane ke tareeke (koi ek):
   Windows : mongodb.com/try/download/community se "MongoDB Community Server" install karo.
             Installer me "Install MongoDB as a Service" tick rakho, to ye apne aap chalu rehta hai.
   Mac     : brew tap mongodb/brew && brew install mongodb-community && brew services start mongodb-community
   Docker  : docker compose up -d
-Default address mongodb://127.0.0.1:27017 hai, wahi .env.local me likha hai.
 
 Baad me kisi aur server / Atlas par jana ho: sirf .env.local ki MONGODB_URI line badlo. Code ko haath nahi lagana.
