@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { motion, type Variants } from "motion/react";
 import { HiOutlineChevronLeft, HiOutlineChevronRight, HiStar } from "react-icons/hi2";
-import { testimonials } from "@/data/products";
+import { useHomeContent } from "@/hooks/useHomeContent";
 import SectionBg from "./SectionBg";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -39,8 +39,14 @@ const getInitials = (name: string) =>
     .toUpperCase();
 
 export default function Testimonials() {
+  const { status, data } = useHomeContent(); // from the server: Admin -> Reviews (shared request with the other home sections)
+  const testimonials = data.reviews;
+
   const ref = useRef<HTMLDivElement>(null);
   const scroll = (dir: number) => ref.current?.scrollBy({ left: dir * 340, behavior: "smooth" });
+
+  // Server down or the admin has no reviews: hide the whole section
+  if (status === "error" || (status === "ready" && testimonials.length === 0)) return null;
 
   const arrow =
     "hidden h-10 w-10 items-center justify-center rounded-full border border-green-200 bg-white/80 text-green-900 shadow-sm backdrop-blur-sm transition-colors hover:bg-green-800 hover:text-white md:flex";
@@ -102,9 +108,26 @@ export default function Testimonials() {
           viewport={{ once: true, amount: 0.15 }}
           className="flex snap-x gap-5 overflow-x-auto px-1 pb-10 pt-6 scrollbar-none"
         >
+
+          {status === "loading" &&
+            Array.from({ length: 3 }, (_, i) => (
+              <div key={i} aria-hidden className="w-80 shrink-0 rounded-2xl border border-white bg-white/90 p-6 shadow-md">
+                <div className="h-4 w-24 animate-pulse rounded bg-green-900/10" />
+                <div className="mt-4 h-5 w-48 animate-pulse rounded bg-green-900/10" />
+                <div className="mt-3 h-3 animate-pulse rounded bg-green-900/10" />
+                <div className="mt-2 h-3 animate-pulse rounded bg-green-900/10" />
+                <div className="mt-2 h-3 w-2/3 animate-pulse rounded bg-green-900/10" />
+                <div className="mt-6 flex items-center gap-3 border-t border-green-100 pt-4">
+                  <span className="h-10 w-10 animate-pulse rounded-full bg-green-900/10" />
+                  <span className="h-4 w-28 animate-pulse rounded bg-green-900/10" />
+                </div>
+              </div>
+            ))}
+
+
           {testimonials.map((t) => (
             <motion.article
-              key={t.name + t.title}
+              key={t.id}
               variants={cardIn}
               whileHover={{ y: -8, scale: 1.03 }}
               transition={SPRING}

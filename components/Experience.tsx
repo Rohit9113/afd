@@ -3,18 +3,12 @@
 import Link from "next/link";
 import { motion, type Variants } from "motion/react";
 import { HiOutlineArrowRight } from "react-icons/hi2";
+import { useHomeContent } from "@/hooks/useHomeContent";
 import SectionBg from "./SectionBg";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const SPRING = { type: "spring" as const, stiffness: 400, damping: 17 };
 const MotionLink = motion.create(Link);
-
-const items = [
-  { emoji: "🌱", title: "Source To Table", text: "Direct relationships with heritage grain farmers, ensuring sustainable sourcing." },
-  { emoji: "🪵", title: "Time-Honored Techniques", text: "Slow Bilona churning, traditional stone-milling, and authentic methods." },
-  { emoji: "✅", title: "Unwavering Purity", text: "No refined oils, no additives, just pure, wholesome ingredients." },
-  { emoji: "🤝", title: "Commitment to Community", text: "Fair trade practices and direct support to rural farming families." },
-];
 
 const grid: Variants = {
   hidden: {},
@@ -27,6 +21,12 @@ const card: Variants = {
 };
 
 export default function Experience() {
+  const { status, data } = useHomeContent(); // from the server: Admin -> Brand Experience (shared request with the other home sections)
+  const items = data.experience;
+
+  // Server down or the admin has no cards: hide the whole section
+  if (status === "error" || (status === "ready" && items.length === 0)) return null;
+
   return (
     <section className="relative overflow-hidden py-16 md:py-20">
       <SectionBg />
@@ -71,9 +71,20 @@ export default function Experience() {
             className="absolute left-[12%] right-[12%] top-[3.1rem] hidden h-px origin-left border-t-2 border-dashed border-green-700/30 lg:block"
           />
 
+
+          {status === "loading" &&
+            Array.from({ length: 4 }, (_, i) => (
+              <li key={i} aria-hidden className="rounded-2xl border border-white bg-white/90 p-6 shadow-md">
+                <div className="mx-auto h-20 w-20 animate-pulse rounded-full bg-green-900/10" />
+                <div className="mx-auto mt-5 h-5 w-32 animate-pulse rounded bg-green-900/10" />
+                <div className="mt-3 h-3 animate-pulse rounded bg-green-900/10" />
+                <div className="mt-2 h-3 w-3/4 animate-pulse rounded bg-green-900/10" />
+              </li>
+            ))}
+
           {items.map((it, i) => (
             <motion.li
-              key={it.title}
+              key={it.id}
               variants={card}
               whileHover={{ y: -8, scale: 1.04 }}
               transition={SPRING}
@@ -81,7 +92,7 @@ export default function Experience() {
             >
               {/* Step number */}
               <span className="absolute right-4 top-3 text-3xl font-black text-green-900/10 transition-colors group-hover:text-amber-400/50">
-                0{i + 1}
+                {String(i + 1).padStart(2, "0")}
               </span>
 
               {/* Emoji circle */}

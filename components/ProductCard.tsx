@@ -1,3 +1,4 @@
+// FILE PATH: components/ProductCard.tsx
 "use client";
 
 import { useState } from "react";
@@ -8,6 +9,7 @@ import { HiCheck, HiHeart, HiMinus, HiOutlineHeart, HiOutlineShoppingBag, HiPlus
 import type { Product } from "@/data/products";
 import { useAuth } from "@/hooks/useAuth";
 import { useCart } from "@/hooks/useCart";
+import { useWishlist } from "@/hooks/useWishlist";
 
 const SPRING = { type: "spring" as const, stiffness: 400, damping: 17 };
 
@@ -19,14 +21,23 @@ export default function ProductCard({ p }: { p: Product }) {
   const { add } = useCart();
 
   const [qty, setQty] = useState(1);
-  const [liked, setLiked] = useState(false);
+  const wishlist = useWishlist(); // saved on the server for the logged-in customer
+  const liked = !!user && wishlist.has(p.id);
+  const [heartMsg, setHeartMsg] = useState(""); // why the heart could not be changed (shown for a few seconds)
   const [added, setAdded] = useState(false);
   const [imgFailed, setImgFailed] = useState(false);
 
   const showImage = p.image && !imgFailed;
+  // Stock admin se aata hai. stock nahi diya ho to unlimited maan lo.
+  // Server sirf inStock / lowStock bhejta hai (exact number nahi). Purane stock number ko bhi samajhta hai.
+  const soldOut = p.inStock === false || (p.stock !== undefined && p.stock <= 0);
+  const lowStock = !soldOut && (p.lowStock === true || (p.stock !== undefined && p.stock <= 5));
+  const maxQty = p.stock !== undefined ? Math.max(1, Math.min(10, p.stock)) : 10;
   const discount = p.oldPrice ? Math.round(((p.oldPrice - p.price) / p.oldPrice) * 100) : 0;
 
   const handleAdd = () => {
+    if (soldOut) return;
+
     // Login nahi hai to login page par bhejo (login ke baad isi page par wapas aayega)
     if (!user) {
       router.push(`/login?next=${encodeURIComponent(pathname)}`);
@@ -37,6 +48,20 @@ export default function ProductCard({ p }: { p: Product }) {
     setQty(1);
     setAdded(true);
     setTimeout(() => setAdded(false), 1600);
+  };
+
+  const handleHeart = async () => {
+    // Guests have no wishlist: send them to login and bring them back here
+    if (!user) {
+      router.push(`/login?next=${encodeURIComponent(pathname)}`);
+      return;
+    }
+    setHeartMsg("");
+    const res = await wishlist.toggle(p.id);
+    if (!res.ok && res.error) {
+      setHeartMsg(res.error);
+      setTimeout(() => setHeartMsg(""), 3500);
+    }
   };
 
   return (
@@ -92,9 +117,16 @@ export default function ProductCard({ p }: { p: Product }) {
           </span>
         )}
 
+        {/* Sold out */}
+        {soldOut && (
+          <span className="absolute bottom-2 right-2 rounded-full bg-gray-800 px-2 py-0.5 text-[11px] font-bold text-white shadow">
+            SOLD OUT
+          </span>
+        )}
+
         {/* Wishlist heart */}
         <motion.button
-          onClick={() => setLiked((l) => !l)}
+          onClick={() => void handleHeart()}
           aria-label={liked ? "Remove from wishlist" : "Add to wishlist"}
           aria-pressed={liked}
           whileHover={{ scale: 1.2 }}
@@ -115,6 +147,12 @@ export default function ProductCard({ p }: { p: Product }) {
             </motion.span>
           </AnimatePresence>
         </motion.button>
+
+        {heartMsg && (
+          <span role="alert" className="absolute right-2 top-12 z-10 max-w-40 rounded-lg bg-red-600 px-2 py-1 text-[11px] font-medium leading-snug text-white shadow">
+            {heartMsg}
+          </span>
+        )}
       </div>
 
       {/* ---------- Details ---------- */}
@@ -124,6 +162,7 @@ export default function ProductCard({ p }: { p: Product }) {
         <HiStar className="text-amber-400" size={14} />
         <span className="font-semibold">{p.rating.toFixed(1)}</span>
         <span>· {p.size}</span>
+        {lowStock && <span className="ml-auto font-semibold text-red-600">{p.stock !== undefined ? `Only ${p.stock} left` : "Only a few left"}</span>}
       </p>
 
       <p className="mt-2 text-lg font-bold text-black">
@@ -162,7 +201,7 @@ export default function ProductCard({ p }: { p: Product }) {
           <motion.button
             whileHover={{ scale: 1.2 }}
             whileTap={{ scale: 0.8 }}
-            onClick={() => setQty((q) => Math.min(10, q + 1))}
+            onClick={() => setQty((q) => Math.min(maxQty, q + 1))}
             aria-label="Increase quantity"
             className="px-2.5 py-2 text-green-900 hover:text-green-600"
           >
@@ -172,16 +211,17 @@ export default function ProductCard({ p }: { p: Product }) {
 
         <motion.button
           onClick={handleAdd}
-          whileHover={{ scale: 1.08 }}
-          whileTap={{ scale: 0.94 }}
+          disabled={soldOut}
+          whileHover={soldOut ? undefined : { scale: 1.08 }}
+          whileTap={soldOut ? undefined : { scale: 0.94 }}
           transition={SPRING}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-2 text-xs font-bold text-white transition-colors ${
-            added ? "bg-emerald-500" : "bg-green-800 hover:bg-green-700"
+            soldOut ? "cursor-not-allowed bg-gray-400" : added ? "bg-emerald-500" : "bg-green-800 hover:bg-green-700"
           }`}
         >
           <AnimatePresence mode="wait" initial={false}>
             <motion.span
-              key={added ? "added" : "add"}
+              key={soldOut ? "sold" : added ? "added" : "add"}
               initial={{ y: 12, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
               exit={{ y: -12, opacity: 0 }}
@@ -189,7 +229,7 @@ export default function ProductCard({ p }: { p: Product }) {
               className="flex items-center gap-1.5"
             >
               {added ? <HiCheck size={15} /> : <HiOutlineShoppingBag size={15} />}
-              {added ? "ADDED" : "ADD TO CART"}
+              {soldOut ? "SOLD OUT" : added ? "ADDED" : "ADD TO CART"}
             </motion.span>
           </AnimatePresence>
         </motion.button>

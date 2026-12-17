@@ -1,192 +1,39 @@
+// FILE PATH: components/PaymentModal.tsx
 "use client";
 
-import { useEffect, useId, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import {
-  HiCheck,
-  HiOutlineBanknotes,
-  HiOutlineBuildingLibrary,
-  HiOutlineCreditCard,
-  HiOutlineDevicePhoneMobile,
-  HiOutlineLockClosed,
-  HiOutlineXMark,
-} from "react-icons/hi2";
+import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { HiCheck, HiOutlineBanknotes, HiOutlineCreditCard, HiOutlineMapPin, HiOutlineXMark } from "react-icons/hi2";
+import type { Address } from "@/hooks/useAddresses";
 
-/* ---------- Types ---------- */
-export type PaymentMethod = "cod" | "upi" | "card" | "netbanking";
+/**
+ * "Choose payment method" popup of the checkout.
+ * Right now only Cash on Delivery is available (the server accepts only that). Online payment shows as "Coming soon".
+ * PLACE ORDER calls onPlace(): the parent sends the order to the server and tells us how it went.
+ * If it fails, the reason is shown here and the customer can try again; the popup closes only when the order is placed.
+ */
 
-export type PaymentResult = {
-  method: PaymentMethod;
-  label: string; // "Cash on Delivery", "UPI", "Card"...
-  paid: boolean; // COD me false, online me true
-  detail?: string; // UPI ID, card ke last 4 digit, bank ka naam
-};
-
-type Mode = "cod" | "online";
-type Sub = "upi" | "card" | "netbanking";
-
-type Fields = { upi: string; number: string; name: string; expiry: string; cvv: string; bank: string };
-type Errors = Partial<Record<keyof Fields, string>>;
+export type PlaceResult = { ok: true } | { ok: false; error: string };
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const SPRING = { type: "spring" as const, stiffness: 400, damping: 17 };
 
-const BANKS = ["State Bank of India", "HDFC Bank", "ICICI Bank", "Axis Bank", "Punjab National Bank", "Kotak Mahindra Bank", "Bank of Baroda"];
-
-const SUBS: { id: Sub; label: string; icon: React.ReactNode }[] = [
-  { id: "upi", label: "UPI", icon: <HiOutlineDevicePhoneMobile /> },
-  { id: "card", label: "Card", icon: <HiOutlineCreditCard /> },
-  { id: "netbanking", label: "Net Banking", icon: <HiOutlineBuildingLibrary /> },
-];
-
 const money = (n: number) =>
   `₹${n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-/* ---------- Validation ---------- */
-function validate(sub: Sub, f: Fields): Errors {
-  const e: Errors = {};
-
-  if (sub === "upi") {
-    if (!/^[\w.-]{2,}@[a-zA-Z]{2,}$/.test(f.upi.trim())) e.upi = "Enter a valid UPI ID (e.g. name@upi)";
-  }
-
-  if (sub === "card") {
-    if (f.number.replace(/\s/g, "").length !== 16) e.number = "Enter a valid 16-digit card number";
-    if (f.name.trim().length < 2) e.name = "Enter the name on card";
-
-    const m = /^(0[1-9]|1[0-2])\/(\d{2})$/.exec(f.expiry);
-    if (!m) e.expiry = "Use MM/YY";
-    else if (new Date(2000 + Number(m[2]), Number(m[1]), 1) <= new Date()) e.expiry = "Card has expired";
-
-    if (!/^\d{3}$/.test(f.cvv)) e.cvv = "3 digits";
-  }
-
-  if (sub === "netbanking" && !f.bank) e.bank = "Please select your bank";
-
-  return e;
-}
-
-/* ---------- Chhota input field ---------- */
-type InputProps = {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string;
-  placeholder?: string;
-  inputMode?: "text" | "numeric";
-  maxLength?: number;
-  autoComplete?: string;
-};
-
-function Input({ label, value, onChange, error, placeholder, inputMode, maxLength, autoComplete }: InputProps) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="mb-1 block text-xs font-semibold text-green-950">
-        {label}
-      </label>
-      <input
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        inputMode={inputMode}
-        maxLength={maxLength}
-        autoComplete={autoComplete}
-        aria-invalid={!!error}
-        className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-green-950 outline-none transition placeholder:text-gray-400 focus:ring-4 ${
-          error
-            ? "border-red-400 focus:border-red-500 focus:ring-red-500/10"
-            : "border-green-200 focus:border-green-700 focus:ring-green-700/10"
-        }`}
-      />
-      <AnimatePresence initial={false}>
-        {error && (
-          <motion.p
-            role="alert"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="overflow-hidden text-xs font-medium text-red-600"
-          >
-            <span className="mt-1 block">{error}</span>
-          </motion.p>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-/* ---------- Payment option card (radio) ---------- */
-function Option({
-  selected,
-  onSelect,
-  icon,
-  title,
-  text,
-}: {
-  selected: boolean;
-  onSelect: () => void;
-  icon: React.ReactNode;
-  title: string;
-  text: string;
-}) {
-  return (
-    <motion.button
-      type="button"
-      role="radio"
-      aria-checked={selected}
-      onClick={onSelect}
-      whileHover={{ scale: 1.02 }}
-      whileTap={{ scale: 0.98 }}
-      transition={SPRING}
-      className={`flex w-full items-center gap-3 rounded-2xl border-2 p-4 text-left transition-colors ${
-        selected ? "border-green-700 bg-green-50" : "border-green-100 bg-white hover:border-green-300"
-      }`}
-    >
-      <span
-        className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-2xl transition-colors ${
-          selected ? "bg-green-700 text-white" : "bg-green-50 text-green-700"
-        }`}
-      >
-        {icon}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-bold text-green-950">{title}</span>
-        <span className="block text-xs text-green-900/70">{text}</span>
-      </span>
-      <span
-        className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
-          selected ? "border-green-700 bg-green-700 text-white" : "border-gray-300"
-        }`}
-      >
-        {selected && <HiCheck size={12} />}
-      </span>
-    </motion.button>
-  );
-}
-
-/* ---------- Modal ---------- */
 type Props = {
   total: number;
   count: number;
+  address: Address;
   onClose: () => void;
-  onConfirm: (result: PaymentResult) => void;
+  onPlace: () => Promise<PlaceResult>;
 };
 
-export default function PaymentModal({ total, count, onClose, onConfirm }: Props) {
-  const [mode, setMode] = useState<Mode>("cod");
-  const [sub, setSub] = useState<Sub>("upi");
-  const [f, setF] = useState<Fields>({ upi: "", number: "", name: "", expiry: "", cvv: "", bank: "" });
-  const [errors, setErrors] = useState<Errors>({});
+export default function PaymentModal({ total, count, address, onClose, onPlace }: Props) {
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  const set = (key: keyof Fields, value: string) => {
-    setF((p) => ({ ...p, [key]: value }));
-    setErrors((e) => ({ ...e, [key]: undefined }));
-  };
-
-  // Escape se band (loading ke dauran nahi) + peeche ka page scroll na ho
+  // Escape closes it (not while the order is being placed). The page behind does not scroll.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !loading) onClose();
@@ -200,25 +47,16 @@ export default function PaymentModal({ total, count, onClose, onConfirm }: Props
     };
   }, [loading, onClose]);
 
-  const handlePay = async () => {
-    if (mode === "online") {
-      const e = validate(sub, f);
-      setErrors(e);
-      if (Object.keys(e).length > 0) return;
-    }
-
+  const handlePlace = async () => {
+    if (loading) return; // a second click while the first is still running
     setLoading(true);
-    await new Promise((r) => setTimeout(r, 1500)); // payment process ho raha hai (dummy)
-
-    if (mode === "cod") {
-      onConfirm({ method: "cod", label: "Cash on Delivery", paid: false });
-      return;
+    setError("");
+    const res = await onPlace();
+    // On success the parent closes this popup. On failure we stay open and show why.
+    if (!res.ok) {
+      setError(res.error);
+      setLoading(false);
     }
-
-    if (sub === "upi") onConfirm({ method: "upi", label: "UPI", paid: true, detail: f.upi.trim() });
-    else if (sub === "card")
-      onConfirm({ method: "card", label: "Card", paid: true, detail: `ending ${f.number.replace(/\s/g, "").slice(-4)}` });
-    else onConfirm({ method: "netbanking", label: "Net Banking", paid: true, detail: f.bank });
   };
 
   return (
@@ -245,8 +83,7 @@ export default function PaymentModal({ total, count, onClose, onConfirm }: Props
           <div>
             <h2 className="text-xl font-bold text-green-950">Choose payment method</h2>
             <p className="mt-0.5 text-sm text-green-900/70">
-              {count} {count === 1 ? "item" : "items"} ·{" "}
-              <span className="font-bold text-green-950">{money(total)}</span>
+              {count} {count === 1 ? "item" : "items"} · <span className="font-bold text-green-950">{money(total)}</span>
             </p>
           </div>
           <motion.button
@@ -262,164 +99,60 @@ export default function PaymentModal({ total, count, onClose, onConfirm }: Props
           </motion.button>
         </div>
 
+        {/* Where it goes */}
+        <p className="mt-4 flex items-start gap-2 rounded-xl bg-green-50 p-3 text-xs text-green-900/80">
+          <HiOutlineMapPin className="mt-0.5 shrink-0 text-green-700" size={16} />
+          <span>
+            <span className="font-bold text-green-950">Deliver to:</span> {address.fullName}, {address.line1}
+            {address.line2 ? `, ${address.line2}` : ""}, {address.city}, {address.state} - {address.pincode}. Mobile: {address.phone}
+          </span>
+        </p>
+
         {/* Options */}
         <div role="radiogroup" aria-label="Payment method" className="mt-5 space-y-3">
-          <Option
-            selected={mode === "cod"}
-            onSelect={() => setMode("cod")}
-            icon={<HiOutlineBanknotes />}
-            title="Cash on Delivery"
-            text="Pay in cash when your order arrives"
-          />
-          <Option
-            selected={mode === "online"}
-            onSelect={() => setMode("online")}
-            icon={<HiOutlineCreditCard />}
-            title="Online Payment"
-            text="UPI, Card or Net Banking · Pay now"
-          />
+          <div
+            role="radio"
+            aria-checked="true"
+            className="flex w-full items-center gap-3 rounded-2xl border-2 border-green-700 bg-green-50 p-4 text-left"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-green-700 text-2xl text-white">
+              <HiOutlineBanknotes />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-green-950">Cash on Delivery</span>
+              <span className="block text-xs text-green-900/70">Pay in cash when your order arrives</span>
+            </span>
+            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-green-700 bg-green-700 text-white">
+              <HiCheck size={12} />
+            </span>
+          </div>
+
+          <div
+            role="radio"
+            aria-checked="false"
+            aria-disabled="true"
+            className="flex w-full cursor-not-allowed items-center gap-3 rounded-2xl border-2 border-gray-200 bg-gray-50 p-4 text-left opacity-70"
+          >
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gray-200 text-2xl text-gray-500">
+              <HiOutlineCreditCard />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-gray-700">Online Payment</span>
+              <span className="block text-xs text-gray-500">UPI, Card or Net Banking</span>
+            </span>
+            <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold text-amber-700">Coming soon</span>
+          </div>
         </div>
 
-        {/* Online payment details */}
-        <AnimatePresence initial={false}>
-          {mode === "online" && (
-            <motion.div
-              key="online"
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: "auto", opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.3 }}
-              className="overflow-hidden"
-            >
-              {/* UPI / Card / Net Banking tabs */}
-              <div className="mt-4 grid grid-cols-3 gap-2" role="tablist">
-                {SUBS.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={sub === s.id}
-                    onClick={() => {
-                      setSub(s.id);
-                      setErrors({});
-                    }}
-                    className={`flex flex-col items-center gap-1 rounded-xl border-2 py-2.5 text-xs font-semibold transition-colors ${
-                      sub === s.id
-                        ? "border-green-700 bg-green-700 text-white"
-                        : "border-green-100 bg-white text-green-900 hover:border-green-300"
-                    }`}
-                  >
-                    <span className="text-xl">{s.icon}</span>
-                    {s.label}
-                  </button>
-                ))}
-              </div>
+        {error && (
+          <p role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+            {error}
+          </p>
+        )}
 
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={sub}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  transition={{ duration: 0.2 }}
-                  className="mt-4 space-y-3 rounded-2xl bg-green-50/60 p-4"
-                >
-                  {sub === "upi" && (
-                    <Input
-                      label="UPI ID"
-                      value={f.upi}
-                      onChange={(v) => set("upi", v)}
-                      error={errors.upi}
-                      placeholder="yourname@upi"
-                      autoComplete="off"
-                    />
-                  )}
-
-                  {sub === "card" && (
-                    <>
-                      <Input
-                        label="Card number"
-                        value={f.number}
-                        onChange={(v) =>
-                          set("number", v.replace(/\D/g, "").slice(0, 16).replace(/(.{4})/g, "$1 ").trim())
-                        }
-                        error={errors.number}
-                        placeholder="1234 5678 9012 3456"
-                        inputMode="numeric"
-                        maxLength={19}
-                        autoComplete="off"
-                      />
-                      <Input
-                        label="Name on card"
-                        value={f.name}
-                        onChange={(v) => set("name", v)}
-                        error={errors.name}
-                        placeholder="Full name"
-                        autoComplete="off"
-                      />
-                      <div className="grid grid-cols-2 gap-3">
-                        <Input
-                          label="Expiry"
-                          value={f.expiry}
-                          onChange={(v) => {
-                            const d = v.replace(/\D/g, "").slice(0, 4);
-                            set("expiry", d.length >= 3 ? `${d.slice(0, 2)}/${d.slice(2)}` : d);
-                          }}
-                          error={errors.expiry}
-                          placeholder="MM/YY"
-                          inputMode="numeric"
-                          maxLength={5}
-                          autoComplete="off"
-                        />
-                        <Input
-                          label="CVV"
-                          value={f.cvv}
-                          onChange={(v) => set("cvv", v.replace(/\D/g, "").slice(0, 3))}
-                          error={errors.cvv}
-                          placeholder="123"
-                          inputMode="numeric"
-                          maxLength={3}
-                          autoComplete="off"
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {sub === "netbanking" && (
-                    <div>
-                      <label htmlFor="bank" className="mb-1 block text-xs font-semibold text-green-950">
-                        Select your bank
-                      </label>
-                      <select
-                        id="bank"
-                        value={f.bank}
-                        onChange={(e) => set("bank", e.target.value)}
-                        aria-invalid={!!errors.bank}
-                        className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-green-950 outline-none transition focus:ring-4 ${
-                          errors.bank
-                            ? "border-red-400 focus:ring-red-500/10"
-                            : "border-green-200 focus:border-green-700 focus:ring-green-700/10"
-                        }`}
-                      >
-                        <option value="">Choose a bank</option>
-                        {BANKS.map((b) => (
-                          <option key={b} value={b}>
-                            {b}
-                          </option>
-                        ))}
-                      </select>
-                      {errors.bank && <p role="alert" className="mt-1 text-xs font-medium text-red-600">{errors.bank}</p>}
-                    </div>
-                  )}
-                </motion.div>
-              </AnimatePresence>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Pay button */}
+        {/* Place order */}
         <motion.button
-          onClick={handlePay}
+          onClick={() => void handlePlace()}
           disabled={loading}
           whileHover={loading ? undefined : { scale: 1.03 }}
           whileTap={loading ? undefined : { scale: 0.97 }}
@@ -429,21 +162,14 @@ export default function PaymentModal({ total, count, onClose, onConfirm }: Props
           {loading ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-              {mode === "cod" ? "PLACING ORDER..." : "PROCESSING PAYMENT..."}
+              PLACING ORDER...
             </>
-          ) : mode === "cod" ? (
-            "PLACE ORDER"
           ) : (
-            <>
-              <HiOutlineLockClosed size={16} />
-              PAY {money(total)}
-            </>
+            `PLACE ORDER · ${money(total)}`
           )}
         </motion.button>
 
-        <p className="mt-3 text-center text-xs text-green-900/60">
-          Demo only: koi asli payment nahi hota. Asli card ya UPI details mat daalna.
-        </p>
+        <p className="mt-3 text-center text-xs text-green-900/60">You pay {money(total)} in cash when the order is delivered.</p>
       </motion.div>
     </motion.div>
   );

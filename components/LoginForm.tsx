@@ -14,7 +14,7 @@ import {
   HiOutlinePhone,
   HiOutlineUser,
 } from "react-icons/hi2";
-import { DEMO_LOGIN, loginUser, saveSession } from "@/data/users";
+import { loginUser, saveSession } from "@/data/users";
 import SectionBg from "./SectionBg";
 
 /* ---------- Config ---------- */
@@ -128,26 +128,19 @@ export default function LoginForm() {
   const ok = "border-green-200 focus:border-green-700 focus:ring-green-700/10";
   const bad = "border-red-400 focus:border-red-500 focus:ring-red-500/10";
 
-  const fillDemo = () => {
-    setValues((v) => ({ ...v, identifier: DEMO_LOGIN.email, password: DEMO_LOGIN.password }));
-    setTouched({ identifier: false, password: false });
-    setFormError("");
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setTouched({ identifier: true, password: true });
     setFormError("");
     if (Object.keys(errors).length > 0) return;
 
+    if (status === "loading") return; // double click par dusri request nahi jayegi
+
     const id = values.identifier.trim();
-    const type = kind === "email" ? "email" : "phone";
-    const identifier = type === "email" ? id.toLowerCase() : normalizePhone(id);
+    const identifier = kind === "email" ? id.toLowerCase() : normalizePhone(id);
 
     setStatus("loading");
-    await new Promise((r) => setTimeout(r, 700)); // loading animation dikhane ke liye
-
-    const result = loginUser(type, identifier, values.password);
+    const result = await loginUser(identifier, values.password, values.remember);
 
     if (!result.ok) {
       setFormError(result.error);
@@ -371,20 +364,6 @@ export default function LoginForm() {
                     "LOG IN"
                   )}
                 </motion.button>
-
-                {/* Demo account (testing ke liye, baad me hata dena) */}
-                <motion.div
-                  variants={rise}
-                  className="mt-5 rounded-xl border border-dashed border-green-300 bg-green-50/70 p-3 text-xs text-green-900"
-                >
-                  <p className="font-semibold">Demo account</p>
-                  <p className="mt-0.5 break-all text-green-900/80">
-                    {DEMO_LOGIN.email} · {DEMO_LOGIN.password}
-                  </p>
-                  <button type="button" onClick={fillDemo} className="mt-2 font-bold text-green-700 underline-offset-2 hover:underline">
-                    Fill automatically
-                  </button>
-                </motion.div>
 
                 <motion.p variants={rise} className="mt-5 text-center text-sm text-green-900/70">
                   New here?{" "}

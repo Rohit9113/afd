@@ -4,9 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useSessionCheck } from "@/hooks/useAuth";
 import { AnimatePresence, motion, useMotionValueEvent, useScroll } from "motion/react";
 import {
   HiOutlineBars3,
+  HiOutlineHeart,
   HiOutlineMagnifyingGlass,
   HiOutlineShoppingBag,
   HiOutlineUser,
@@ -20,9 +22,9 @@ const NAV_LINKS = [
   { label: "Home", href: "/" },
   { label: "Shop", href: "/collections/all" },
   { label: "Our Story", href: "/about" },
-  { label: "Lab Reports", href: "/lab-reports" },
+  // { label: "Lab Reports", href: "/lab-reports" },
   { label: "Contact Us", href: "/contact" },
-  { label: "Hampers", href: "/hampers" },
+  // { label: "Hampers", href: "/hampers" },
 ];
 
 const MotionLink = motion.create(Link);
@@ -60,6 +62,7 @@ function SearchBox({ value, onChange, onSubmit, className = "", autoFocus }: Sea
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        maxLength={60}
         placeholder="Search ghee, atta, oils..."
         aria-label="Search products"
         autoFocus={autoFocus}
@@ -100,6 +103,7 @@ export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useAuth(); // login hai to user ka data, warna null
+  useSessionCheck();
   const { count } = useCart(); // cart me kitne items hain
 
   const [menuOpen, setMenuOpen] = useState(false);
@@ -110,7 +114,9 @@ export default function Header() {
   const { scrollY } = useScroll();
   useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 8));
 
-  const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
+  // Shop ko /collections/ke har page par active dikhao (ghee, oil... sab Shop ke andar hain)
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" : href === "/collections/all" ? pathname.startsWith("/collections") : pathname.startsWith(href);
 
   const closeAll = () => {
     setMenuOpen(false);
@@ -235,6 +241,17 @@ export default function Header() {
           >
             <HiOutlineMagnifyingGlass size={24} />
           </button>
+
+          {/* Wishlist icon: login nahi to /login (login ke baad wapas wishlist par), login hai to /wishlist */}
+          <MotionLink
+            href={user ? "/wishlist" : "/login?next=/wishlist"}
+            onClick={closeAll}
+            aria-label="My wishlist"
+            {...zoomProps}
+            className={iconBtn}
+          >
+            <HiOutlineHeart size={24} />
+          </MotionLink>
 
           {/* Profile icon: login nahi to /login, login hai to /profile */}
           <MotionLink

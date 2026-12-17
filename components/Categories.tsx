@@ -4,7 +4,7 @@ import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { motion, type Variants } from "motion/react";
-import { categories, type Category } from "@/data/products";
+import { useCategories, type ShopCategory } from "@/hooks/useCategories";
 import SectionBg from "./SectionBg";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -21,7 +21,7 @@ const item: Variants = {
 };
 
 /* ---------- Single category ---------- */
-function CategoryItem({ c }: { c: Category }) {
+function CategoryItem({ c }: { c: ShopCategory }) {
   const [imgFailed, setImgFailed] = useState(false);
   const showImage = c.image && !imgFailed;
 
@@ -68,6 +68,11 @@ function CategoryItem({ c }: { c: Category }) {
 
 /* ---------- Section ---------- */
 export default function Categories() {
+  const { status, categories } = useCategories(); // from the server, the admin controls them
+
+  // Server down or no product types yet: hide the whole section
+  if (status === "error" || (status === "ready" && categories.length === 0)) return null;
+
   return (
     <section aria-label="Shop by category" className="relative overflow-hidden">
       <SectionBg />
@@ -102,9 +107,14 @@ export default function Categories() {
           viewport={{ once: true, amount: 0.3 }}
           className="flex gap-5 overflow-x-auto px-2 pb-6 pt-8 scrollbar-none md:justify-center md:gap-8"
         >
-          {categories.map((c) => (
-            <CategoryItem key={c.href} c={c} />
-          ))}
+          {status === "loading"
+            ? Array.from({ length: 4 }, (_, i) => (
+              <li key={i} aria-hidden className="flex w-24 shrink-0 flex-col items-center gap-2 md:w-28">
+                <span className="h-16 w-16 animate-pulse rounded-full bg-green-900/10 md:h-24 md:w-24" />
+                <span className="h-3 w-16 animate-pulse rounded bg-green-900/10" />
+              </li>
+            ))
+            : categories.map((c) => <CategoryItem key={c.id} c={c} />)}
         </motion.ul>
       </div>
     </section>

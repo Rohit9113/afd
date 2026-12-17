@@ -1,0 +1,19 @@
+# FILE PATH: docker-compose.yml  (project root)
+#
+# OPTIONAL: Agar tumhare computer par MongoDB install nahi karna aur Docker hai,
+# to ye ek command se local MongoDB chala deta hai:
+#     docker compose up -d        (chalane ke liye)
+#     docker compose down         (band karne ke liye, data bacha rehta hai)
+# .env.local ki MONGODB_URI (mongodb://127.0.0.1:27017/ambrand) isi se chalegi.
+services:
+  mongo:
+    image: mongo:7
+    container_name: ambrand-mongo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017" # sirf tumhare computer se connect ho sakta hai
+    volumes:
+      - mongo-data:/data/db
+
+volumes:
+  mongo-data:

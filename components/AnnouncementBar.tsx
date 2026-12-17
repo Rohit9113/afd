@@ -1,15 +1,13 @@
+// FILE PATH: components/AnnouncementBar.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { HiOutlineChevronLeft, HiOutlineChevronRight } from "react-icons/hi2";
+import { useHomeContent } from "@/hooks/useHomeContent";
 
-const MESSAGES = [
-  { text: "✨ Make This Diwali Extra Special 🪔", href: "/collections/diwali-special" },
-  { text: "🚚 Free Shipping on orders above ₹499", href: "/collections/all" },
-  { text: "🌿 100% Pure | No Additives | Lab Tested", href: "/lab-reports" },
-];
+// Messages come from the server (GET /api/home): only the ones the admin switched on, in the admin's order
 
 const INTERVAL_MS = 3500;
 
@@ -18,20 +16,24 @@ const arrowBtn =
 
 export default function AnnouncementBar() {
   const reduceMotion = useReducedMotion();
+  const { data } = useHomeContent();
+  // The server already sends only active messages. We just skip empty ones.
+  const messages = useMemo(() => data.announcements.filter((m) => m.text.trim()), [data.announcements]);
 
   // [index, direction]: direction 1 = next (neeche se upar), -1 = prev
   const [[index, direction], setPage] = useState<[number, number]>([0, 1]);
   const [paused, setPaused] = useState(false);
 
   const paginate = (dir: number) =>
-    setPage(([i]) => [(i + dir + MESSAGES.length) % MESSAGES.length, dir]);
+    setPage(([i]) => [(i + dir + messages.length) % messages.length, dir]);
 
-  // Har message badalne par timer naya shuru hota hai
+    // Har message badalne par timer naya shuru hota hai
   useEffect(() => {
-    if (paused) return;
-    const t = setTimeout(() => paginate(1), INTERVAL_MS);
+    if (paused || messages.length < 2) return;
+    const count = messages.length;
+    const t = setTimeout(() => setPage(([i]) => [(i + 1) % count, 1]), INTERVAL_MS);
     return () => clearTimeout(t);
-  }, [index, paused]);
+  }, [index, paused, messages.length]);
 
   const slide = reduceMotion ? 0 : 100;
   const variants = {
@@ -40,7 +42,11 @@ export default function AnnouncementBar() {
     exit: (dir: number) => ({ y: `${-dir * slide}%`, opacity: 0 }),
   };
 
-  const message = MESSAGES[index];
+  // Admin ne messages kam kar diye hon to index ko andar rakho
+  const message = messages.length ? messages[index % messages.length] : null;
+
+  // No message (or still loading / server down): do not show the bar at all
+  if (!message) return null;
 
   return (
     <div
@@ -54,13 +60,13 @@ export default function AnnouncementBar() {
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
-      <button onClick={() => paginate(-1)} aria-label="Previous announcement" className={`${arrowBtn} left-3`}>
+      <button onClick={() => paginate(-1)} aria-label="Previous announcement" className={`${arrowBtn} left-3`} hidden={messages.length < 2}>
         <HiOutlineChevronLeft size={14} />
       </button>
 
       <AnimatePresence initial={false} custom={direction} mode="popLayout">
         <motion.div
-          key={index}
+          key={message.id}
           custom={direction}
           variants={variants}
           initial="enter"
@@ -79,7 +85,7 @@ export default function AnnouncementBar() {
         </motion.div>
       </AnimatePresence>
 
-      <button onClick={() => paginate(1)} aria-label="Next announcement" className={`${arrowBtn} right-3`}>
+      <button onClick={() => paginate(1)} aria-label="Next announcement" className={`${arrowBtn} right-3`} hidden={messages.length < 2}>
         <HiOutlineChevronRight size={14} />
       </button>
     </div>

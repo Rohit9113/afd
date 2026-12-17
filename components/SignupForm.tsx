@@ -22,7 +22,7 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const SPRING = { type: "spring" as const, stiffness: 400, damping: 17 };
 
 const BENEFITS = [
-  "Free shipping on orders above ₹499",
+  "Free shipping on orders above ₹0 (Demo Amont)",
   "Exclusive festive offers & early access",
   "Easy order tracking & reorder",
   "Save your favourites in a wishlist",
@@ -223,10 +223,10 @@ export default function SignupForm() {
     setFormError("");
     if (Object.keys(errors).length > 0) return;
 
+    if (status === "loading") return; // double click par dusri request nahi jayegi
     setStatus("loading");
-    await new Promise((r) => setTimeout(r, 700)); // loading animation dikhane ke liye
 
-    const result = registerUser({
+    const result = await registerUser({
       name: values.name,
       email: values.email,
       phone: values.phone,
