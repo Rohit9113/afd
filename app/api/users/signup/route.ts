@@ -59,8 +59,8 @@ export async function POST(request: Request) {
       throw err;
     }
 
-    // Sets the httpOnly cookie and also returns the token for the frontend
-    const token = await createSession("user", String(user._id), body.remember !== false);
+    // The token carries the account's CURRENT tokenVersion (0 for a new account); the frontend sends it as "Authorization: Bearer ..."
+    const token = await createSession("user", String(user._id), body.remember !== false, user.tokenVersion ?? 0);
     return ok(
       { token, role: "user", user: { id: String(user._id), name: user.name, email: user.email, phone: user.phone } },
       201
